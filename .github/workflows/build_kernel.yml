@@ -67,7 +67,7 @@ jobs:
           )
 
           make "${MAKE_ARGS[@]}" begonia_user_defconfig
-          ./scripts/config --file out/.config -d LLVM_POLLY
+          ./scripts/config --file out/.config -d LLVM_POLLY -d INLINE_OPTIMIZATION
           make "${MAKE_ARGS[@]}" olddefconfig
           make -j"$(nproc --all)" "${MAKE_ARGS[@]}"
 
