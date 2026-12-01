@@ -1,0 +1,132 @@
+name: Build Begonia Kernel & AnyKernel3
+
+on:
+  push:
+    branches:
+      - bpf-5.10
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build & Package AnyKernel3
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Maximize runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio curl device-tree-compiler \
+            flex gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi git jq \
+            libelf-dev libssl-dev lld python3 tar unzip wget xz-utils zip zlib1g-dev
+
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup AOSP/ZyC Clang toolchain
+        run: |
+          mkdir -p "$HOME/tc/clang"
+          CLANG_URL=$(curl -fsSL https://api.github.com/repos/ZyCromerZ/Clang/releases/latest | jq -r '.assets[] | select(.name | endswith(".tar.gz")) | .browser_download_url' | head -n 1)
+          echo "Downloading Clang from: $CLANG_URL"
+          curl -fsSL "$CLANG_URL" -o /tmp/clang.tar.gz
+          tar -xzf /tmp/clang.tar.gz -C "$HOME/tc/clang"
+          rm -f /tmp/clang.tar.gz
+          "$HOME/tc/clang/bin/clang" --version
+
+      - name: Configure and compile kernel
+        run: |
+          export PATH="$HOME/tc/clang/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export KBUILD_BUILD_USER="Rabbi"
+          export KBUILD_BUILD_HOST="LunarisCI"
+
+          MAKE_ARGS=(
+            O=out
+            ARCH=arm64
+            CC=clang
+            LD=ld.lld
+            AR=llvm-ar
+            NM=llvm-nm
+            OBJCOPY=llvm-objcopy
+            OBJDUMP=llvm-objdump
+            STRIP=llvm-strip
+            AS=llvm-as
+            LLVM=1
+            LLVM_IAS=1
+            CROSS_COMPILE=aarch64-linux-gnu-
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+            HOSTCFLAGS="-fuse-ld=lld -Wno-unused-command-line-argument"
+          )
+
+          make "${MAKE_ARGS[@]}" begonia_user_defconfig
+          make -j"$(nproc --all)" "${MAKE_ARGS[@]}"
+
+          ls -lh out/arch/arm64/boot/
+          ls -lh out/arch/arm64/boot/dts/mediatek/ || true
+
+      - name: Package AnyKernel3 zip for begonia
+        id: package
+        run: |
+          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/.github AnyKernel3/README.md
+          cp .github/anykernel/anykernel.sh AnyKernel3/anykernel.sh
+          chmod 0755 AnyKernel3/anykernel.sh
+
+          if [ -f out/arch/arm64/boot/Image.gz ]; then
+            cp out/arch/arm64/boot/Image.gz AnyKernel3/Image.gz
+          elif [ -f out/arch/arm64/boot/Image.gz-dtb ]; then
+            cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/Image.gz-dtb
+          else
+            echo "ERROR: No kernel Image.gz or Image.gz-dtb found!"
+            exit 1
+          fi
+
+          if [ -f out/arch/arm64/boot/dts/mediatek/mt6785.dtb ]; then
+            cp out/arch/arm64/boot/dts/mediatek/mt6785.dtb AnyKernel3/dtb
+          fi
+
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          TIMESTAMP=$(date -u +"%Y%m%d-%H%M")
+          ZIP_NAME="OpenELA-4.14-PoWeR-Begonia-${TIMESTAMP}-${SHORT_SHA}.zip"
+
+          cd AnyKernel3
+          zip -r9 "../${ZIP_NAME}" ./* -x "*.zip"
+          cd ..
+          ls -lh "${ZIP_NAME}"
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload AnyKernel3 zip anonymously to GoFile (public)
+        id: gofile
+        run: |
+          ZIP_NAME="${{ steps.package.outputs.zip_name }}"
+          SERVER=$(curl -fsSL https://api.gofile.io/servers | jq -r '.data.servers[0].name')
+          echo "Using GoFile server: ${SERVER}"
+          RESP=$(curl -fsSL -F "file=@${ZIP_NAME}" "https://${SERVER}.gofile.io/contents/uploadfile")
+          echo "GoFile API response: ${RESP}"
+          STATUS=$(echo "$RESP" | jq -r '.status')
+          if [ "$STATUS" != "ok" ]; then
+            echo "GoFile upload failed!"
+            exit 1
+          fi
+          DOWNLOAD_URL=$(echo "$RESP" | jq -r '.data.downloadPage')
+          echo "download_url=${DOWNLOAD_URL}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Begonia Kernel Build Complete"
+            echo "- **AnyKernel3 Zip**: \`${ZIP_NAME}\`"
+            echo "- **Public GoFile Link**: ${DOWNLOAD_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload AnyKernel3 zip as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.zip_name }}
+          path: ${{ steps.package.outputs.zip_name }}
+          retention-days: 14

@@ -1,0 +1,39 @@
+### AnyKernel3 Ramdisk Mod Script
+## osm0sis @ xda-developers
+## Customized for Xiaomi Redmi Note 8 Pro (begonia / begoniain)
+
+### AnyKernel setup
+# global properties
+properties() { '
+kernel.string=OpenELA-4.14-PoWeR-Begonia by Rabbi~Raihan
+do.devicecheck=1
+do.modules=0
+do.systemless=1
+do.cleanup=1
+do.cleanuponabort=0
+device.name1=begonia
+device.name2=begoniain
+device.name3=begonia_global
+device.name4=
+device.name5=
+supported.versions=12 - 16
+supported.patchlevels=
+supported.vendorpatchlevels=
+'; } # end properties
+
+
+### AnyKernel install
+# boot shell variables
+BLOCK=/dev/block/platform/bootdevice/by-name/boot;
+IS_SLOT_DEVICE=0;
+RAMDISK_COMPRESSION=auto;
+PATCH_VBMETA_FLAG=auto;
+
+# import functions/variables and setup patching - see for reference (DO NOT REMOVE)
+. tools/ak3-core.sh;
+
+# boot install
+dump_boot;
+
+write_boot;
+## end boot install
