@@ -58,15 +58,17 @@ jobs:
             OBJCOPY=llvm-objcopy
             OBJDUMP=llvm-objdump
             STRIP=llvm-strip
-            AS=llvm-as
             LLVM=1
             LLVM_IAS=1
+            CLANG_TRIPLE=aarch64-linux-gnu-
             CROSS_COMPILE=aarch64-linux-gnu-
             CROSS_COMPILE_ARM32=arm-linux-gnueabi-
             HOSTCFLAGS="-fuse-ld=lld -Wno-unused-command-line-argument"
           )
 
           make "${MAKE_ARGS[@]}" begonia_user_defconfig
+          ./scripts/config --file out/.config -d LLVM_POLLY
+          make "${MAKE_ARGS[@]}" olddefconfig
           make -j"$(nproc --all)" "${MAKE_ARGS[@]}"
 
           ls -lh out/arch/arm64/boot/
