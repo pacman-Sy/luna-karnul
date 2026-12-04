@@ -39,12 +39,14 @@ jobs:
             HOSTCC=gcc HOSTCXX=g++ \
             CRYPTO_CFLAGS= CRYPTO_LIBS=-lcrypto \
             begonia_user_defconfig
+          echo "=== resolved RAM config ==="
+          grep -E '^(# )?CONFIG_(VBSWAP|USERLAND_WORKER|ZSWAP|ZSWAP_DEF_COMP|ZSTD_COMPRESS|ZSTD_DECOMPRESS|ZRAM|STATIC_USERMODEHELPER)(=| is not set)' out/.config || true
           grep -q '^CONFIG_VBSWAP=y$' out/.config
           grep -q '^CONFIG_USERLAND_WORKER=y$' out/.config
           grep -q '^CONFIG_ZSWAP=y$' out/.config
           grep -q '^CONFIG_ZSWAP_DEF_COMP="zstd"$' out/.config
           grep -q '^CONFIG_ZSTD_COMPRESS=y$' out/.config
-          grep -q '^CONFIG_DECOMPRESS_ZSTD=y$' out/.config
+          grep -q '^CONFIG_ZSTD_DECOMPRESS=y$' out/.config
           grep -q '^# CONFIG_ZRAM is not set$' out/.config
           grep -q '^# CONFIG_STATIC_USERMODEHELPER is not set$' out/.config
 
